@@ -1,0 +1,98 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {searchLinkedInProfile} from './linkedin-profile-search.js'
+
+const now=new Date('2026-12-12T12:00:00Z')
+const directions=[
+  ['Senior IT Project Manager','primary'],
+  ['IT Delivery Manager','primary'],
+  ['Enterprise Implementation Manager','primary'],
+  ['Senior Delivery Manager','primary'],
+  ['IT Project Manager','primary'],
+  ['Technical Project Manager','primary'],
+  ['Enterprise Delivery Consultant','primary'],
+  ['Agile Delivery Manager','adjacent'],
+  ['PMO Manager','adjacent'],
+  ['Implementation Manager','adjacent'],
+  ['Customer Delivery Manager','adjacent'],
+].map(([role,tier])=>({key:role.toLowerCase(),role,tier,origin:'cv',cvSlots:[1]}))
+const unionSearchPlan={version:'union-search-plan-v1',directions}
+const card=(id,title,company)=>'<li><a href="https://www.linkedin.com/jobs/view/'+id+'/"></a><h3 class="base-search-card__title">'+title+'</h3><h4 class="base-search-card__subtitle">'+company+'</h4><span class="job-search-card__location">Copenhagen, Denmark</span><time datetime="2026-12-11"></time></li>'
+function detail(title,company,body){
+  const description=(body+' ').repeat(5)
+  return '<html><script type="application/ld+json">'+JSON.stringify({
+    '@type':'JobPosting',title,description,datePosted:'2026-12-11',
+    validThrough:'2027-01-30',hiringOrganization:{name:company},
+    jobLocation:{'@type':'Place',address:{addressLocality:'Copenhagen',addressCountry:'Denmark'}},
+  })+'</script></html>'
+}
+async function run(id,title,company,body){
+  const fetcher=async url=>url.includes('/seeMoreJobPostings/search')?card(id,title,company):detail(title,company,body)
+  return searchLinkedInProfile({freshnessDays:5,unionSearchPlan,fetcher,now})
+}
+const hasKeep=(result,id)=>result.audit.some(row=>row.jobId===id&&row.decision==='KEEP')
+const reject=(result,id,stage)=>result.audit.some(row=>row.jobId===id&&row.stage===stage&&row.decision==='REJECT')
+
+test('Bilka-like retail Home Delivery ownership is a domain REJECT, not a Senior Delivery Manager KEEP',async()=>{
+  const id='4500000001'
+  const result=await run(id,'Team Leader – Home Delivery - Tilst','Bilka, Salling Group',
+    'Lead daily home delivery operations at a retail store. Organize picking of customer orders, grocery drivers, staff shifts and warehouse fulfilment. Manage store service quality and customer deliveries.')
+  assert.equal(result.jobs.length,0)
+  assert.ok(reject(result,id,'PROFILE_DOMAIN_REJECT'))
+  assert.match(result.audit.find(row=>row.jobId===id).reason,/retail/)
+})
+
+test('Turner & Townsend-like mechanical construction PM is not treated as an IT project manager',async()=>{
+  const id='4500000002'
+  const result=await run(id,'Senior Mechanical Construction Project Manager (Mechanical OR)- Data Centres','Turner & Townsend',
+    'Manage mechanical construction works for a data centre building. Coordinate HVAC and MEP contractors, construction site safety, equipment installation, commissioning and handover of the physical facility. Manage schedules, risks, stakeholders and budgets.')
+  assert.equal(result.jobs.length,0)
+  assert.ok(reject(result,id,'PROFILE_DOMAIN_REJECT'))
+})
+
+test('Thales-like technical satcom Program Manager passes without editing the saved Search Profile',async()=>{
+  const id='4500000003'
+  const result=await run(id,'Program Manager','Thales Aerospace Communications',
+    'Lead complex satellite communication systems integration and delivery programs from contract award through customer acceptance. Own technical project milestones, risks, budgets, stakeholders, communication protocols, testing and deployment with cross-functional engineering teams.')
+  assert.ok(hasKeep(result,id))
+  assert.equal(result.jobs.length,1)
+  assert.equal(result.jobs[0].evaluation.breakdown.roleDirection,'Technical Project Manager')
+  assert.equal(result.jobs[0].evaluation.breakdown.matchMethod,'technical-program-equivalence')
+  assert.ok(result.jobs[0].evaluation.score<=8.9)
+})
+
+test('PET-like Danish IT-projektleder title passes professional role matching',async()=>{
+  const id='4500000004'
+  const result=await run(id,"Bliv IT-projektleder i PET's OSINT-afdeling",'Politiets Efterretningstjeneste (PET)',
+    'Som IT-projektleder driver du IT-projekter om OSINT og teknologiske platforme fra plan til implementering. Du leder tekniske teams, koordinering, udvikling, data integration, sikkerhed, ressourcer, risici og interessenter.')
+  assert.ok(hasKeep(result,id))
+})
+
+test('genuine enterprise IT project for retail Home Delivery remains eligible',async()=>{
+  const id='4500000005'
+  const result=await run(id,'Project Manager – Home Delivery IT Platform','Retail Technology Co',
+    'Lead implementation of enterprise IT systems and a software platform for home delivery. Own data migration, systems integration, rollout, cutover, risks, stakeholder governance and software delivery across technology and business teams. Retail stores rely on this platform for customer orders and grocery picking.')
+  assert.ok(hasKeep(result,id))
+})
+
+test('Falck-like digital transformation IT PM remains KEEP',async()=>{
+  const id='4500000006'
+  const result=await run(id,'Project Manager – Falck Technology & Digital Transformation','Falck',
+    'Lead enterprise IT projects implementing business applications, digital transformation and platform migration. Own project delivery, scope, risks, dependencies, releases, integrations and go-live with IT stakeholders.')
+  assert.ok(hasKeep(result,id))
+})
+
+test('WSA-like ERP Supply Chain project remains KEEP',async()=>{
+  const id='4500000007'
+  const result=await run(id,'Senior Project Manager, ERP Supply Chain Transformation','WSA',
+    'Lead SAP S/4HANA ERP implementation, business process transformation and IT systems integration across supply chain. Own full project delivery, scope, milestones, risks, vendors and stakeholder governance through cutover and go-live.')
+  assert.ok(hasKeep(result,id))
+})
+
+test('nontechnical retail programme is not reclassified as Technical Project Manager',async()=>{
+  const id='4500000008'
+  const result=await run(id,'Program Manager – Store Operations','Retail Co',
+    'Lead store operational programs, customer service improvements, scheduling of staff and daily grocery order fulfilment. Manage retail budgets, customer outcomes, site operations and stakeholders.')
+  assert.equal(result.jobs.length,0)
+  assert.ok(reject(result,id,'PROFILE_ROLE_REJECT'))
+})
