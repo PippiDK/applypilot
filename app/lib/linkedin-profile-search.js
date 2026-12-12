@@ -127,9 +127,9 @@ function technicalProgramEquivalence(job={}){
   const title=clean(job.title)
   if(!/\bprogram(?:me)? manager\b|\bprogramledere?\b/.test(title)) return false
   const jd=clean(job.description)
-  const technology=/\b(?:satcom|satellite|telecom(?:munications?)?|communications? systems?|communications? protocols?|network protocols?|software|it systems?|information technology|cloud|technology platform|data platform|systems? integration|api|digital transformation|enterprise applications?|business systems?)\b/.test(jd)
-  const management=/\b(?:deliver(?:y)?|lead(?:ing)?|manag(?:e|ing|ement)|own(?:ership)?|responsib(?:le|ility)|milestones?|stakeholders?|risks?|project|program(?:me)?|implementation|integration|deployment|contract)\b/.test(jd)
-  return technology&&management
+  // Incidental use of software is not proof that the programme delivers IT.
+  const satcomDelivery=/\b(?:lead|own|deliver|implement|integrate|deploy)\b.{0,140}\b(?:satcom|satellite communications?|telecom(?:munications?)?|communications? systems?|communications? protocols?|network protocols?|systems? integration)\b|\b(?:satcom|satellite communications?|telecommunications?|communications? systems?|communications? protocols?)\b.{0,140}\b(?:systems? integration|implementation|delivery|deployment|acceptance|program(?:me)?s?)\b/.test(jd)
+  return ENTERPRISE_DELIVERY_OBJECT.test(jd)||satcomDelivery
 }
 
 function profileEvaluation(job,profileDirections=[]){

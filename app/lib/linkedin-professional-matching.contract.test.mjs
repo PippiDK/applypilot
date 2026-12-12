@@ -96,3 +96,20 @@ test('nontechnical retail programme is not reclassified as Technical Project Man
   assert.equal(result.jobs.length,0)
   assert.ok(reject(result,id,'PROFILE_ROLE_REJECT'))
 })
+
+
+test('retail operations with incidental software use is not promoted into technical programme delivery',async()=>{
+  const id='4500000009'
+  const result=await run(id,'Program Manager – Store Operations','Retail Operations Co',
+    'Manage retail store teams and customer service operations. Staff members use software scheduling tools and online order dashboards to plan grocery picking and shifts. Own budgets, store performance and retail customer outcomes.')
+  assert.equal(result.jobs.length,0)
+  assert.ok(reject(result,id,'PROFILE_ROLE_REJECT'))
+})
+
+test('enterprise IT platform Programme Manager qualifies for a technical role comparison',async()=>{
+  const id='4500000010'
+  const result=await run(id,'Programme Manager – Digital Platform Migration','Enterprise IT Co',
+    'Lead enterprise IT systems implementation and software platform migration. Own multi-stream programme delivery, integrations, cutover and go-live, budgets, risks and technology stakeholders.')
+  assert.ok(hasKeep(result,id))
+  assert.equal(result.jobs[0].evaluation.breakdown.matchMethod,'technical-program-equivalence')
+})
