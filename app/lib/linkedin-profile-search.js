@@ -104,12 +104,17 @@ function domainContextModifier(job={}){
 const ENTERPRISE_DELIVERY_OBJECT =
   /\b(?:lead|manage|own|deliver|implement|migrate|deploy|roll\s*out|transform)\b.{0,140}\b(?:enterprise it|corporate it|group it|it systems?|software (?:platform|systems?|applications?)|enterprise (?:software|applications?)|business applications?|cloud (?:platform|services?|infrastructure)|data platform|network infrastructure)\b|\b(?:enterprise it|corporate it|group it|it systems?|software (?:platform|systems?|applications?)|enterprise (?:software|applications?)|business applications?|cloud (?:platform|services?|infrastructure)|data platform|network infrastructure)\b.{0,140}\b(?:delivery|implementation|migration|deployment|rollout|go[- ]live|transition|transformation)\b/i
 
+// Danish IT transformations must not be rejected just because the business
+// context also contains Home Delivery, route planning or retail operations.
+const DANISH_ENTERPRISE_DELIVERY_OBJECT =
+  /\b(?:leder|driver|ejer|implementerer|implementering af|udrulning af|migrering af|ansvar for)\b.{0,140}\b(?:it[- ]platform(?:e)?|it[- ]systemer?|softwareplatform(?:e)?|forretningssystemer?|it[- ]infrastruktur|dataplatform(?:e)?|digitale platforme)\b|\b(?:it[- ]platform(?:e)?|it[- ]systemer?|softwareplatform(?:e)?|forretningssystemer?|it[- ]infrastruktur|dataplatform(?:e)?|digitale platforme)\b.{0,140}\b(?:implementering|migrering|integration|udrulning|go[- ]live|projektleverance)\b/i
+
 function primaryDeliveryDomainRejection(job={}){
   const title=clean(job.title)
   const jd=clean(job.description)
-  const ownsEnterpriseIt=ENTERPRISE_DELIVERY_OBJECT.test(jd)
+  const ownsEnterpriseIt=ENTERPRISE_DELIVERY_OBJECT.test(jd)||DANISH_ENTERPRISE_DELIVERY_OBJECT.test(jd)
   const retailDeliveryTitle=/\b(?:home delivery|grocery delivery|store delivery|last[- ]mile delivery)\b/.test(title)
-  const retailOperations=/\b(?:retail|store|supermarket|grocery|warehouse|picking|drivers?|customer orders?|fulfilment|fulfillment|last[- ]mile|shop(?:ping)?)\b/.test(jd)
+  const retailOperations=/\b(?:retail|store|supermarket|grocery|warehouse|picking|drivers?|customer orders?|fulfilment|fulfillment|last[- ]mile|shop(?:ping)?|detail(?:handel|virksomhed|koncept)|ruteplanlægning|kundeservice|driftsrutiner|deltidsmedarbejdere|medarbejderudvikling|varelevering|produktkvalitet|hd biler|butikscheferne)\b/.test(jd)
   if(retailDeliveryTitle&&retailOperations&&!ownsEnterpriseIt){
     return 'Primary delivery object is retail/order fulfilment, not IT project or technology delivery'
   }

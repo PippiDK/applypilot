@@ -113,3 +113,21 @@ test('enterprise IT platform Programme Manager qualifies for a technical role co
   assert.ok(hasKeep(result,id))
   assert.equal(result.jobs[0].evaluation.breakdown.matchMethod,'technical-program-equivalence')
 })
+
+
+test('actual Danish-style Bilka Home Delivery job is REJECT, not IT Delivery KEEP',async()=>{
+  const id='4500000011'
+  // Representative Danish duties from the Bilka Tilst vacancy published on Salling Group:
+  // store operations, route planning, Home Delivery cars, staff hiring and customer service.
+  const result=await run(id,'Team Leader – Home Delivery - Tilst','Bilka, Salling Group',
+    'Som teamleder i en stor dansk detailvirksomhed tager du ansvar for den daglige drift og ledelse af Home Delivery medarbejdere. Du planlægger ruter for HD biler og følger op på kundeservice og kvalitet. Stillingen omfatter ansættelse og onboarding af deltidsmedarbejdere samt udvikling af medarbejdere. Du følger nøgletal og driftsrutiner sammen med de andre afdelinger. Du gennemfører forbedringer for kundeoplevelsen og arbejder sammen med butikscheferne. Jobbet handler om varelevering, personaleledelse og daglig drift, ikke IT systemimplementering.')
+  assert.equal(result.jobs.length,0)
+  assert.ok(reject(result,id,'PROFILE_DOMAIN_REJECT'))
+})
+
+test('Danish IT Home Delivery platform programme remains eligible despite retail terminology',async()=>{
+  const id='4500000012'
+  const result=await run(id,'Project Manager – Home Delivery IT Platform','Nordic Digital Solutions',
+    'Du leder implementering af en ny IT-platform og forretningssystemer til Home Delivery. Du har ansvar for migrering, systemintegration, test, go-live, risici, leverandører og tekniske teams. Platformen bruges af butikker til kundeordrer og ruteplanlægning, men projektets leverance er et IT-system og digital software, ikke transportdrift. Du gennemfører teknologisk forandring med udviklere og IT-arkitekter.')
+  assert.ok(hasKeep(result,id))
+})
