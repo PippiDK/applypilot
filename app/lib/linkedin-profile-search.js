@@ -232,6 +232,7 @@ function compactCandidate(candidate={}){
     company:String(candidate?.company||''),
     location:String(candidate?.location||''),
     publishedAt:candidate?.publishedAt||null,
+    firstSeenAt:candidate?.firstSeenAt||null,
     foundBy:Array.isArray(candidate?.foundBy)?candidate.foundBy:[],
   }
 }

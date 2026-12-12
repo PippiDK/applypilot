@@ -60,3 +60,19 @@
 .jobDescriptionText{white-space:pre-wrap;overflow-wrap:anywhere;color:#d8e0e7;font-size:14px;line-height:1.75}
 .jobDescriptionUnavailable{color:#98a6b3;font-size:14px;line-height:1.6;margin:0}
 @media(max-width:620px){.jobDetailsToolbar{align-items:stretch;flex-direction:column}.jobDetailsTabs{display:grid;grid-template-columns:1fr 1fr}.jobDetailsTab{padding:11px 9px;font-size:12px}.jobDetailsExternal{margin-left:0;justify-content:center;width:100%}.jobDescriptionSheet{padding:17px}}
+
+
+/* LIVE 19.1 — unverified LinkedIn JD queue, separate from scored matches */
+.pendingJdSection{margin:0 0 20px;padding:18px 20px;background:#171913;border:1px solid #6c5a30;border-radius:16px}
+.pendingJdHeading{display:flex;justify-content:space-between;align-items:flex-start;gap:14px;margin-bottom:12px}
+.pendingJdHeading h2{margin:0 0 7px;font-size:19px;color:#edcf89}
+.pendingJdHeading h2 span{font-size:13px;border-radius:999px;background:#302817;padding:3px 8px;color:#edcf89}
+.pendingJdHeading p{margin:0;color:#b9b09b;font-size:12px;line-height:1.55;max-width:740px}
+.pendingJdHeading small{color:#a3977a;white-space:nowrap;font-size:11px}
+.pendingJdGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(245px,1fr));gap:10px}
+.pendingJdCard{background:#12161a;border:1px solid #3c382c;border-radius:12px;padding:14px;display:flex;flex-direction:column;align-items:flex-start;gap:7px;min-width:0}
+.pendingJdCard b{font-size:14px;overflow-wrap:anywhere;color:#e5e9ec}
+.pendingJdCard small{color:#97a0aa;font-size:11px;line-height:1.35;overflow-wrap:anywhere}
+.pendingJdBadge{font-size:10px;font-weight:850;letter-spacing:.08em;color:#edcf89;background:#322916;border:1px solid #786437;border-radius:999px;padding:4px 8px}
+.pendingJdLink{display:inline-block;margin-top:auto;padding-top:6px;color:#edcf89;font-size:12px;text-underline-offset:3px}
+@media(max-width:700px){.pendingJdHeading{flex-direction:column}.pendingJdHeading small{white-space:normal}}

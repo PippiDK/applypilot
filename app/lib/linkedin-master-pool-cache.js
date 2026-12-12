@@ -26,7 +26,9 @@ function publishedAt(value={}){
 
 export function isWithinLinkedInMasterPoolRetention(value,now=new Date()){
   const current=now instanceof Date?now:new Date(now)
-  const published=new Date(publishedAt(value)||value||0)
+  // For undated discovery candidates, retain for 10 days from first discovery.
+  // Do not mistake firstSeenAt for a verified publication date.
+  const published=new Date(publishedAt(value)||value?.firstSeenAt||value||0)
   if(!Number.isFinite(current.getTime())||!Number.isFinite(published.getTime())) return false
   const age=current.getTime()-published.getTime()
   return age>=0&&age<=LINKEDIN_MASTER_POOL_RETENTION_DAYS*DAY_MS
@@ -89,7 +91,22 @@ export function writeLinkedInMasterPool({storage,fingerprint,candidates=[],verif
   if(!storage||!key) return {candidates:[],verifiedJobs:[],savedAt:null}
   clearObsoleteLinkedInMasterPools({storage,keepFingerprint:fingerprint})
   const savedAt=(now instanceof Date?now:new Date(now)).toISOString()
-  const retained=rollingSnapshot({candidates,verifiedJobs,savedAt,now})
+  // Keep the original firstSeenAt across failed retries. An undated candidate
+  // must not disappear immediately or receive a fresh ten-day TTL each run.
+  const priorSeen=new Map()
+  try{
+    const previous=JSON.parse(storage.getItem(key)||'null')
+    for(const candidate of Array.isArray(previous?.candidates)?previous.candidates:[]){
+      const id=text(candidate?.jobId||candidate?.sourceJobId)
+      if(id&&candidate?.firstSeenAt)priorSeen.set(id,candidate.firstSeenAt)
+    }
+  }catch{}
+  const stampedCandidates=(Array.isArray(candidates)?candidates:[]).map(candidate=>{
+    if(!candidate||typeof candidate!=='object'||publishedAt(candidate))return candidate
+    const id=text(candidate?.jobId||candidate?.sourceJobId)
+    return {...candidate,firstSeenAt:candidate.firstSeenAt||priorSeen.get(id)||savedAt}
+  })
+  const retained=rollingSnapshot({candidates:stampedCandidates,verifiedJobs,savedAt,now})
   try{
     storage.setItem(key,JSON.stringify({version:3,...retained}))
   }catch{}
