@@ -12,6 +12,11 @@ const round1=value=>Math.round(value*10)/10
 
 function canonicalRoleTokens(value=''){
   const text=clean(value)
+    // Danish IT/project titles are role equivalents, not unrelated strings.
+    .replace(/\bit[- ]projektledere?\b/g,'it project manager')
+    .replace(/\bteknisk(?:e)?[- ]projektledere?\b/g,'technical project manager')
+    .replace(/\bprojektledere?\b/g,'project manager')
+    .replace(/\bprogramledere?\b/g,'program manager')
     .replace(/\bprogramme\b/g,'program')
     .replace(/\bquality assurance\b/g,'qa')
   const raw=text.split(' ').filter(Boolean)
@@ -93,14 +98,50 @@ function domainContextModifier(job={}){
   return {penalty,specialist,enterprise}
 }
 
+
+// Guard only clear non-IT deliverables. Technology tools mentioned as incidental
+// dependencies do not turn store logistics or building work into IT delivery.
+const ENTERPRISE_DELIVERY_OBJECT =
+  /\b(?:lead|manage|own|deliver|implement|migrate|deploy|roll\s*out|transform)\b.{0,140}\b(?:enterprise it|corporate it|group it|it systems?|software (?:platform|systems?|applications?)|enterprise (?:software|applications?)|business applications?|cloud (?:platform|services?|infrastructure)|data platform|network infrastructure)\b|\b(?:enterprise it|corporate it|group it|it systems?|software (?:platform|systems?|applications?)|enterprise (?:software|applications?)|business applications?|cloud (?:platform|services?|infrastructure)|data platform|network infrastructure)\b.{0,140}\b(?:delivery|implementation|migration|deployment|rollout|go[- ]live|transition|transformation)\b/i
+
+function primaryDeliveryDomainRejection(job={}){
+  const title=clean(job.title)
+  const jd=clean(job.description)
+  const ownsEnterpriseIt=ENTERPRISE_DELIVERY_OBJECT.test(jd)
+  const retailDeliveryTitle=/\b(?:home delivery|grocery delivery|store delivery|last[- ]mile delivery)\b/.test(title)
+  const retailOperations=/\b(?:retail|store|supermarket|grocery|warehouse|picking|drivers?|customer orders?|fulfilment|fulfillment|last[- ]mile|shop(?:ping)?)\b/.test(jd)
+  if(retailDeliveryTitle&&retailOperations&&!ownsEnterpriseIt){
+    return 'Primary delivery object is retail/order fulfilment, not IT project or technology delivery'
+  }
+  const buildingProjectTitle=/\b(?:mechanical construction|construction project|construction manager|mechanical project|hvac|mep)\b/.test(title)
+  const buildingDelivery=/\b(?:construction|contractors?|subcontractors?|building design|hvac|mep|site works?|civil engineering|mechanical installations?|building commissioning)\b/.test(jd)
+  if(buildingProjectTitle&&buildingDelivery&&!ownsEnterpriseIt){
+    return 'Primary delivery object is construction/mechanical building works, not IT project delivery'
+  }
+  return null
+}
+
+// A technical programme may map to the approved Technical Project Manager role
+// when the JD proves technology delivery; the saved Search Profile is untouched.
+function technicalProgramEquivalence(job={}){
+  const title=clean(job.title)
+  if(!/\bprogram(?:me)? manager\b|\bprogramledere?\b/.test(title)) return false
+  const jd=clean(job.description)
+  const technology=/\b(?:satcom|satellite|telecom(?:munications?)?|communications? systems?|communications? protocols?|network protocols?|software|it systems?|information technology|cloud|technology platform|data platform|systems? integration|api|digital transformation|enterprise applications?|business systems?)\b/.test(jd)
+  const management=/\b(?:deliver(?:y)?|lead(?:ing)?|manag(?:e|ing|ement)|own(?:ership)?|responsib(?:le|ility)|milestones?|stakeholders?|risks?|project|program(?:me)?|implementation|integration|deployment|contract)\b/.test(jd)
+  return technology&&management
+}
+
 function profileEvaluation(job,profileDirections=[]){
   let best=null
+  const technicalProgram=technicalProgramEquivalence(job)
+  const matchingTitle=technicalProgram?'Technical Project Manager':job.title
   // Evaluation must depend only on the verified JD + approved Search Profile.
   // Discovery provenance (candidate.foundBy) is intentionally excluded here so
   // the same job cannot change role direction or score based on which LinkedIn
   // query happened to surface it in a particular run.
   for(const direction of Array.isArray(profileDirections)?profileDirections:[]){
-    const similarity=roleSimilarity(direction?.role,job.title)
+    const similarity=roleSimilarity(direction?.role,matchingTitle)
     const support=jdSupport(direction?.role,job)
     const relevant=similarity.substantiveCommon>0 && (similarity.score>=0.45||support>=0.65)
     if(!relevant) continue
@@ -110,8 +151,8 @@ function profileEvaluation(job,profileDirections=[]){
     const base=tier==='primary'?5.5:5.0
     const context=domainContextModifier(job)
     const rawScore=base+similarity.score*2.8+support*1.3
-    const score=Math.max(6.5,Math.min(9.6,round1(rawScore-context.penalty)))
-    const candidate={direction,tier,similarity:similarity.score,support,score,context}
+    const score=Math.max(6.5,Math.min(technicalProgram?8.9:9.6,round1(rawScore-context.penalty)))
+    const candidate={direction,tier,similarity:similarity.score,support,score,context,matchMethod:technicalProgram?'technical-program-equivalence':'title-and-jd'}
     if(!best||candidate.score>best.score) best=candidate
   }
 
@@ -133,6 +174,7 @@ function profileEvaluation(job,profileDirections=[]){
       hardExclusion:false,
       breakdown:{
         roleDirection:best.direction.role,
+        matchMethod:best.matchMethod,
         tier:best.tier,
         titleAlignment:Math.round(best.similarity*100),
         jdSupport:Math.round(best.support*100),
@@ -376,6 +418,12 @@ export async function searchLinkedInProfile({freshnessDays=7,unionSearchPlan={},
       continue
     }
 
+    const domainRejection=primaryDeliveryDomainRejection(job)
+    if(domainRejection){
+      updateAuditRecord(auditMap,candidate.jobId,{stage:'PROFILE_DOMAIN_REJECT',decision:'REJECT',reason:domainRejection})
+      continue
+    }
+
     evaluated++
     const result=profileEvaluation(job,unionSearchPlan.directions)
     if(!result.pass){
@@ -384,7 +432,7 @@ export async function searchLinkedInProfile({freshnessDays=7,unionSearchPlan={},
     }
 
     const evaluation=result.evaluation
-    updateAuditRecord(auditMap,candidate.jobId,{stage:'KEPT',decision:'KEEP',reason:`Matched ${evaluation.breakdown.tier} Search Profile direction: ${evaluation.breakdown.roleDirection}`,score:evaluation.score})
+    updateAuditRecord(auditMap,candidate.jobId,{stage:'KEPT',decision:'KEEP',reason:`Matched ${evaluation.breakdown.tier} Search Profile direction: ${evaluation.breakdown.roleDirection}${evaluation.breakdown.matchMethod==='technical-program-equivalence'?' (technical programme equivalence)':''}`,score:evaluation.score})
     jobs.push({job,evaluation})
   }
 
