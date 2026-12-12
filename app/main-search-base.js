@@ -25,6 +25,7 @@ import {archiveAppliedJob,removeAppliedJob,syncAppliedArchive} from './lib/appli
 import {deleteAppliedJob,fetchAppliedJobs,loadAppliedJobs,persistAppliedJobs} from './lib/applied-jobs-client.js'
 import AppliedJobsArchive from './components/applied-jobs-archive.js'
 import {readLinkedInMasterPoolSnapshot,writeLinkedInMasterPool} from './lib/linkedin-master-pool-cache.js'
+import {pendingLinkedInJdCandidates} from './lib/linkedin-pending-jd.js'
 import {writeSearchProfileStorage} from './lib/storage-housekeeping.js'
 import {DEFAULT_SEARCH_SOURCES,readSearchSources,writeSearchSources} from './lib/search-sources.js'
 import {runLabeledSearchTask} from './lib/search-task-label.js'
@@ -67,6 +68,7 @@ export default function Home(){
   const savedBeforeSearchRef=useRef(new Set())
   const [currentRunIds,setCurrentRunIds]=useState(()=>new Set())
   const [livePoolSaveError,setLivePoolSaveError]=useState('')
+  const [pendingLinkedInJds,setPendingLinkedInJds]=useState([])
   const [selectedSources,setSelectedSources]=useState(()=>[...DEFAULT_SEARCH_SOURCES])
   const [companyWatch,setCompanyWatch]=useState(()=>defaultCompanyWatch())
   const [companyWatchOpen,setCompanyWatchOpen]=useState(false)
@@ -113,6 +115,10 @@ export default function Home(){
   const [sourceDocxFiles,setSourceDocxFiles]=useState({})
   const [exportState,setExportState]=useState({loading:false,error:'',baselineKey:''})
   const visibleJobs=useMemo(()=>filterJobItemsByStatus(filterJobItems(filterItemsByFreshnessSelection(jobs,freshnessSelectionFromDays(freshnessDays)),selectedAreas,selectedWorkModels),jobStatuses,selectedStatuses),[jobs,freshnessDays,selectedAreas,selectedWorkModels,jobStatuses,selectedStatuses])
+  const pendingJdsForDisplay=useMemo(()=>{
+    const matchedIds=new Set(jobs.map(item=>String(item?.job?.sourceJobId||'').replace(/^linkedin:/,'')))
+    return pendingLinkedInJds.filter(candidate=>!matchedIds.has(candidate.jobId))
+  },[pendingLinkedInJds,jobs])
   const active=visibleJobs.find(({job})=>job.sourceJobId===selected?.job?.sourceJobId)||visibleJobs[0]||null
   const currentJobDetailsTab=jobDetailsTab.jobId===active?.job?.sourceJobId?jobDetailsTab.tab:'overview'
 
@@ -167,6 +173,15 @@ export default function Home(){
     })()
     return()=>{active=false}
   },[])
+
+  // LinkedIn candidates with an unverified JD are separate from scored Live Matches.
+  // Rehydrate from the same 10-day Master Pool after page reload or profile change.
+  useEffect(()=>{
+    const fingerprint=profile?.unionSearchPlanFingerprint||profile?.unionSearchPlan?.fingerprint
+    if(!profile?.savedAt||!fingerprint){setPendingLinkedInJds([]);return}
+    const snapshot=readLinkedInMasterPoolSnapshot({storage:localStorage,fingerprint})
+    setPendingLinkedInJds(pendingLinkedInJdCandidates(snapshot))
+  },[profile?.savedAt,profile?.unionSearchPlanFingerprint,profile?.unionSearchPlan?.fingerprint])
 
   const profileReady=Boolean(profile.savedAt)
   const resumeLoaded=isSourceCvReady(cvData)
@@ -486,12 +501,13 @@ export default function Home(){
           }
           for(const key of Object.keys(cumulative)) cumulative[key]+=Number(data.stats?.[key]||0)
           if(Array.isArray(data.masterCandidates)){
-            writeLinkedInMasterPool({
+            const retained=writeLinkedInMasterPool({
               storage:localStorage,
               fingerprint,
               candidates:data.masterCandidates,
               verifiedJobs:Array.isArray(data.masterVerifiedJobs)?data.masterVerifiedJobs:[],
             })
+            setPendingLinkedInJds(pendingLinkedInJdCandidates(retained))
           }
           publishLiveMatches(Array.isArray(data.jobs)?data.jobs:[])
           if(data.stats?.detailComplete===true) break
@@ -529,12 +545,13 @@ export default function Home(){
           for(const key of Object.keys(cumulative)) cumulative[key]+=Number(recoveryData.stats?.[key]||0)
           if(Array.isArray(recoveryData.masterVerifiedJobs)) verifiedJobs=recoveryData.masterVerifiedJobs
           if(Array.isArray(recoveryData.masterCandidates)){
-            writeLinkedInMasterPool({
+            const retained=writeLinkedInMasterPool({
               storage:localStorage,
               fingerprint,
               candidates:frozenCandidates,
               verifiedJobs,
             })
+            setPendingLinkedInJds(pendingLinkedInJdCandidates(retained))
           }
           data=recoveryData
           publishLiveMatches(Array.isArray(recoveryData.jobs)?recoveryData.jobs:[])
@@ -949,6 +966,17 @@ export default function Home(){
     {state.stats&&<div className="searchMeta"><span><b>{state.stats.masterPoolSize??state.stats.discovered}</b> jobs discovered</span><span><b>{state.stats.fullJdVerified}</b> full JDs read</span><span><b>{state.stats.returned??jobs.length}</b> worthwhile after evaluation</span><span>Coverage: <b>{state.coverage?.status}</b></span></div>}
     {state.coverage?.detail&&<div className="warningBox">Partial source access: {state.coverage.detail}</div>}
     {livePoolSaveError&&<div className="warningBox">{livePoolSaveError}</div>}
+
+    {pendingJdsForDisplay.length>0&&<section className="pendingJdSection" aria-label="Pending job descriptions">
+      <div className="pendingJdHeading"><div><h2>Pending JD <span>{pendingJdsForDisplay.length}</span></h2><p>LinkedIn found these vacancies, but their full descriptions could not be verified. No fit score or KEEP decision has been assigned. Retrieval is retried during the next LinkedIn search.</p></div><small>LinkedIn candidates · rolling 10 days</small></div>
+      <div className="pendingJdGrid">{pendingJdsForDisplay.map(candidate=><article className="pendingJdCard" key={candidate.jobId}>
+        <span className="pendingJdBadge">PENDING JD</span>
+        <b>{candidate.title}</b>
+        <small>{candidate.company} · {candidate.location}</small>
+        <small>LinkedIn · {dateText(candidate.publishedAt)}</small>
+        <a className="pendingJdLink" href={candidate.url} target="_blank" rel="noopener noreferrer">Open vacancy ↗</a>
+      </article>)}</div>
+    </section>}
 
     <section className="grid">
       <div className="list">
