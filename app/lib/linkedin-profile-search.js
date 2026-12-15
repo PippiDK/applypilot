@@ -137,6 +137,21 @@ function technicalProgramEquivalence(job={}){
   return ENTERPRISE_DELIVERY_OBJECT.test(jd)||satcomDelivery
 }
 
+
+// Strategic cross-functional implementation is an approved enterprise delivery
+// direction only when the verified JD proves post-merger integration ownership.
+// Generic strategy analysis alone is not project/delivery management.
+function strategicIntegrationDeliveryEvidence(job={}){
+  const title=clean(job.title)
+  const jd=clean(job.description)
+  if(!/\bstrategic projects?\b/.test(title)||!/\bintegration\b/.test(title)) return false
+  const pmi=/\bpost[- ]merger integration\b|\bmerger integration\b|\bpost[- ]acquisition integration\b/.test(jd)
+  const ownsExecution=/\b(?:overall integration lead|lead integration|drive integration activities|own(?:s|ing)? (?:the )?execution)\b/.test(jd)
+  const deliveryGovernance=/\b(?:governance|workstreams?|milestones|decision frameworks)\b/.test(jd)
+  const crossFunctional=/\b(?:cross[- ]functional|stakeholders?|functions|dependencies|manage risks)\b/.test(jd)
+  return pmi&&ownsExecution&&deliveryGovernance&&crossFunctional
+}
+
 function profileEvaluation(job,profileDirections=[]){
   let best=null
   const technicalProgram=technicalProgramEquivalence(job)
@@ -161,6 +176,23 @@ function profileEvaluation(job,profileDirections=[]){
     if(!best||candidate.score>best.score) best=candidate
   }
 
+  if(!best&&strategicIntegrationDeliveryEvidence(job)){
+    const approved=(Array.isArray(profileDirections)?profileDirections:[])
+      .find(direction=>clean(direction?.role)==='enterprise implementation manager')
+      ||(Array.isArray(profileDirections)?profileDirections:[])
+        .find(direction=>clean(direction?.role)==='implementation manager')
+    if(approved){
+      const tier=approved.tier==='primary'?'primary':'adjacent'
+      best={
+        direction:approved,tier,similarity:0,support:0,
+        score:tier==='primary'?7.3:7.0,
+        context:domainContextModifier(job),
+        matchMethod:'strategic-integration-evidence',
+        gaps:['M&A / post-merger integration experience must be verified against the Source CV'],
+      }
+    }
+  }
+
   if(!best){
     return {pass:false,reason:'Vacancy does not confirm an approved Search Profile role direction',evaluation:null}
   }
@@ -175,7 +207,7 @@ function profileEvaluation(job,profileDirections=[]){
       verdict,
       action,
       match:[`${best.tier==='primary'?'Primary':'Adjacent'} role direction: ${best.direction.role}`],
-      gaps:[],
+      gaps:best.gaps||[],
       hardExclusion:false,
       breakdown:{
         roleDirection:best.direction.role,
@@ -437,7 +469,7 @@ export async function searchLinkedInProfile({freshnessDays=7,unionSearchPlan={},
     }
 
     const evaluation=result.evaluation
-    updateAuditRecord(auditMap,candidate.jobId,{stage:'KEPT',decision:'KEEP',reason:`Matched ${evaluation.breakdown.tier} Search Profile direction: ${evaluation.breakdown.roleDirection}${evaluation.breakdown.matchMethod==='technical-program-equivalence'?' (technical programme equivalence)':''}`,score:evaluation.score})
+    updateAuditRecord(auditMap,candidate.jobId,{stage:'KEPT',decision:'KEEP',reason:`Matched ${evaluation.breakdown.tier} Search Profile direction: ${evaluation.breakdown.roleDirection}${evaluation.breakdown.matchMethod==='technical-program-equivalence'?' (technical programme equivalence)':evaluation.breakdown.matchMethod==='strategic-integration-evidence'?' (strategic integration evidence; M&A experience to verify)':''}`,score:evaluation.score})
     jobs.push({job,evaluation})
   }
 
