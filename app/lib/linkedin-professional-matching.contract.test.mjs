@@ -131,3 +131,57 @@ test('Danish IT Home Delivery platform programme remains eligible despite retail
     'Du leder implementering af en ny IT-platform og forretningssystemer til Home Delivery. Du har ansvar for migrering, systemintegration, test, go-live, risici, leverandører og tekniske teams. Platformen bruges af butikker til kundeordrer og ruteplanlægning, men projektets leverance er et IT-system og digital software, ikke transportdrift. Du gennemfører teknologisk forandring med udviklere og IT-arkitekter.')
   assert.ok(hasKeep(result,id))
 })
+
+
+const ambuStrategicIntegrationJd=
+  'We are looking for a Senior Manager Strategic Projects & Integration in the Strategy Office. '+
+  'You will drive post-merger integration activities and lead strategic transformation projects across an international business. '+
+  'Act as the overall integration lead, bringing together functions, stakeholders and workstreams for successful execution. '+
+  'Drive integration activities across Finance, Commercial, IT, Operations, Compliance, Regulatory Affairs, Quality and R&D. '+
+  'Establish governance, workstreams, milestones and decision frameworks. Identify dependencies, manage risks and stakeholder alignment. '+
+  'Lead selected cross-functional strategic initiatives, translating objectives into actionable plans and owning the execution. '+
+  'Exposure to M&A or post-merger integration is valued. '
+
+// Regression reproduces the real role family, not a company-name allowlist.
+test('Ambu Strategic Projects & Integration is not auto-REJECT when JD demonstrates PMI leadership and implementation',async()=>{
+  const id='4500976898'
+  const result=await run(id,'Senior Manager Strategic Projects & Integration','Ambu',ambuStrategicIntegrationJd)
+  assert.ok(hasKeep(result,id),'A verified cross-functional integration lead must reach profile review')
+  assert.equal(result.jobs.length,1)
+  assert.equal(result.jobs[0].evaluation.breakdown.roleDirection,'Enterprise Implementation Manager')
+  assert.equal(result.jobs[0].evaluation.breakdown.matchMethod,'strategic-integration-evidence')
+  assert.ok(result.jobs[0].evaluation.score<8,'Do not call it a strong CV fit without verifying M&A experience')
+  assert.equal(result.jobs[0].evaluation.action,'Hold')
+  assert.match(result.jobs[0].evaluation.gaps.join(' '),/M&A|post-merger/)
+})
+
+test('Ambu integration evidence matches the updated fourteen-direction Search Profile too',async()=>{
+  const updated={...unionSearchPlan,directions:[
+    ...unionSearchPlan.directions,
+    ...['Technical Program Manager','IT Project lead','IT Program Lead'].map(role=>({role,key:role.toLowerCase(),tier:'adjacent',origin:'manual'})),
+  ]}
+  const id='4500983532'
+  const title='Senior Manager Strategic Projects & Integration'
+  const fetcher=async url=>url.includes('/seeMoreJobPostings/search')?card(id,title,'Ambu'):detail(title,'Ambu',ambuStrategicIntegrationJd)
+  const result=await searchLinkedInProfile({freshnessDays:5,unionSearchPlan:updated,fetcher,now})
+  assert.ok(hasKeep(result,id))
+  assert.equal(result.jobs[0].evaluation.breakdown.roleDirection,'Enterprise Implementation Manager')
+})
+
+test('generic strategy advisor without integration execution is still not considered an approved implementation manager',async()=>{
+  const id='4500983590'
+  const result=await run(id,'Senior Manager Strategic Projects & Integration','Example Consulting',
+    'Develop M&A market strategy and communicate acquisition opportunities to executives. Write slide decks, forecast market share, prepare financial analysis and produce strategic recommendations without implementation or delivery ownership.')
+  assert.equal(result.jobs.length,0)
+  assert.ok(reject(result,id,'PROFILE_ROLE_REJECT'))
+})
+
+test('post-merger integration must not override absence of an approved implementation direction',async()=>{
+  const id='4500983591'
+  const title='Senior Manager Strategic Projects & Integration'
+  const restricted={version:'union-search-plan-v1',directions:[{role:'Software Engineer',tier:'primary',key:'software-engineer'}]}
+  const fetcher=async url=>url.includes('/seeMoreJobPostings/search')?card(id,title,'Ambu'):detail(title,'Ambu',ambuStrategicIntegrationJd)
+  const result=await searchLinkedInProfile({freshnessDays:5,unionSearchPlan:restricted,fetcher,now})
+  assert.equal(result.jobs.length,0)
+  assert.ok(reject(result,id,'PROFILE_ROLE_REJECT'))
+})
